@@ -1,0 +1,382 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pro Bot Chess</title>
+<style>
+* { box-sizing: border-box; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; display: flex; flex-direction: column; align-items: center; margin: 0; padding: 14px 10px; background: #12110f; color: #f5f5f5; user-select: none; }
+.screen { width: 94vw; max-width: 400px; display: none; flex-direction: column; align-items: center; }
+.active { display: flex; }
+.hero { text-align: center; margin: 10px 0 14px; }
+.hero h1 { margin: 4px 0; font-size: 26px; }
+.hero p { margin: 0; color: #9e9b95; font-size: 13px; }
+.bot-list { width: 100%; max-height: 58vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 2px; margin-bottom: 14px; }
+.bot-card { display: flex; align-items: center; gap: 12px; background: #1e1d1a; border: 2px solid #2e2c28; border-radius: 12px; padding: 9px 12px; cursor: pointer; }
+.bot-card.picked { border-color: #81b64c; background: #25291f; }
+.face-cv { width: 48px; height: 48px; border-radius: 12px; flex-shrink: 0; border: 2px solid rgba(255,255,255,0.15); }
+.bot-info { flex: 1; text-align: left; }
+.bot-name { font-weight: 700; font-size: 15px; display: flex; justify-content: space-between; align-items: center; }
+.elo-tag { background: #2e2c28; color: #81b64c; padding: 2px 7px; border-radius: 6px; font-size: 12px; }
+.bot-sub { font-size: 12px; color: #9e9b95; margin-top: 2px; }
+.btn-main { width: 100%; padding: 14px; font-size: 17px; border-radius: 12px; border: none; background: linear-gradient(180deg, #8ec653, #72a33e); color: #fff; font-weight: 800; cursor: pointer; box-shadow: 0 4px 0 #4e7328; }
+.top-bar { width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
+.btn-sm { padding: 8px 12px; font-size: 14px; border-radius: 8px; border: 1px solid #3c3a37; background: #262421; color: #fff; font-weight: 700; cursor: pointer; }
+#bot-banner { width: 100%; background: #262421; padding: 8px 10px; border-radius: 12px 12px 0 0; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid #333; }
+#chat-bubble { background: #161512; border: 1px solid #3c3a37; border-radius: 8px; padding: 5px 9px; font-size: 12px; color: #ddd; margin-top: 3px; font-style: italic; }
+#cv { width: 94vw; height: 94vw; max-width: 400px; max-height: 400px; border: 3px solid #2e2c28; border-radius: 0 0 12px 12px; display: block; }
+#status { margin-top: 10px; font-size: 15px; font-weight: 700; text-align: center; padding: 9px; background: #262421; border-radius: 10px; width: 100%; }
+#modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.84); align-items: center; justify-content: center; z-index: 10; }
+.card { background: #262421; border: 2px solid #3c3a37; border-radius: 16px; padding: 22px 18px; width: 88vw; max-width: 340px; text-align: center; }
+.card h1 { margin: 0 0 4px; font-size: 28px; }
+.win-txt { color: #81b64c; } .lose-txt { color: #e05252; } .draw-txt { color: #e0a852; }
+.acc-box { background: #161512; border-radius: 12px; padding: 14px; margin: 14px 0; }
+.acc-num { font-size: 36px; font-weight: 800; color: #fff; }
+.stats-row { display: flex; justify-content: space-around; font-size: 13px; color: #bbb; margin-top: 8px; }
+</style>
+</head>
+<body>
+<div id="home-screen" class="screen active">
+  <div class="hero"><h1>Pro Bot Chess</h1><p>Pick a challenger & test your accuracy</p></div>
+  <div class="bot-list" id="bot-list"></div>
+  <button class="btn-main" onclick="startMatch()">PLAY MATCH</button>
+</div>
+<div id="game-screen" class="screen">
+  <div class="top-bar">
+    <button class="btn-sm" onclick="goHome()">← Home</button>
+    <strong style="font-size:16px">Pro Bot Chess</strong>
+    <button class="btn-sm" style="background:#81b64c;border:none" onclick="resetGame()">Restart</button>
+  </div>
+  <div id="bot-banner">
+    <canvas class="face-cv" id="game-face" width="60" height="60"></canvas>
+    <div style="flex:1;text-align:left">
+      <strong id="bot-title" style="font-size:14px">Rookie Rex (120)</strong>
+      <div id="chat-bubble">"Rawr! Which way does the horsey move?"</div>
+    </div>
+  </div>
+  <canvas id="cv" width="480" height="480"></canvas>
+  <div id="status">Your turn (White)</div>
+</div>
+<div id="modal">
+  <div class="card">
+    <h1 id="res-title">YOU WON!</h1>
+    <div id="res-sub" style="color:#aaa;font-size:14px">by Checkmate</div>
+    <div class="acc-box">
+      <div style="font-size:12px;color:#aaa;text-transform:uppercase;letter-spacing:1px">Game Accuracy</div>
+      <div class="acc-num" id="acc-val">92.4%</div>
+      <div class="stats-row">
+        <div><strong id="st-best" style="color:#81b64c">0</strong><br>Great</div>
+        <div><strong id="st-mist" style="color:#e0a852">0</strong><br>Mistakes</div>
+        <div><strong id="st-blun" style="color:#e05252">0</strong><br>Blunders</div>
+      </div>
+    </div>
+    <button class="btn-main" onclick="resetGame()">Play Again</button>
+    <button class="btn-sm" style="width:100%;margin-top:8px;padding:10px" onclick="goHome()">Change Bot</button>
+  </div>
+</div>
+<script>
+
+const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+const BOTS = new Array(
+  { id:"rex", name:"Rookie Rex", elo:120, bg:"#2d4a22", skin:"#6ab04c", eye:"#fff", acc:"#ff6b35", desc:"Chaotic dino with random moves", depth:0, blunder:0.85, mode:"random", talk:new Array("Rawr! I just press buttons!","Wait, pawns can't go backwards?!","Oooh shiny square!") },
+  { id:"snooze", name:"Professor Snooze", elo:280, bg:"#2c3e50", skin:"#f3c69f", eye:"#333", acc:"#ecf0f1", desc:"Half-asleep & misses threats", depth:0, blunder:0.65, mode:"random", talk:new Array("*Yawn*... is it my turn?","Zzz... oh, nice move.","Wake me up at checkmate.") },
+  { id:"monk", name:"Zen Monk", elo:450, bg:"#1e3d38", skin:"#e0ac69", eye:"#222", acc:"#e67e22", desc:"Peaceful pacifist who avoids captures", depth:1, blunder:0.25, mode:"pacifist", talk:new Array("Peace on the 64 squares.","I prefer not to capture.","Harmony above all.") },
+  { id:"pirate", name:"Captain Wander", elo:620, bg:"#3d2b1f", skin:"#d9a066", eye:"#111", acc:"#c0392b", desc:"Marches his King into battle", depth:1, blunder:0.20, mode:"kingwalk", talk:new Array("Ahoy! Follow the Captain!","A true King leads from the front!","Shiver me timbers!") },
+  { id:"chomper", name:"Chomper", elo:820, bg:"#3b1d4a", skin:"#8e44ad", eye:"#f1c40f", acc:"#fff", desc:"Hungry beast who eats everything", depth:1, blunder:0.15, mode:"greedy", talk:new Array("NOM NOM! Free piece!","Me see piece, me eat piece!","Tasty pawn!") },
+  { id:"nova", name:"Valkyrie Nova", elo:1300, bg:"#1c2841", skin:"#f5cba7", eye:"#00e5ff", acc:"#f1c40f", desc:"Aggressive Queen & check hunter", depth:2, blunder:0.12, mode:"rusher", talk:new Array("Shields up! Attack!","Nowhere to hide your King!","Feel the Valkyrie strike!") },
+  { id:"cyber", name:"CyberByte", elo:1650, bg:"#14232c", skin:"#7f8c8d", eye:"#00f2fe", acc:"#111", desc:"2-move tactical calculator", depth:2, blunder:0.05, mode:"standard", talk:new Array("Calculating optimal line...","Tactical vulnerability detected.","Processing move tree...") },
+  { id:"general", name:"General Stone", elo:2050, bg:"#2c2c2c", skin:"#d5a67d", eye:"#111", acc:"#4b5320", desc:"Ironclad positional commander", depth:2, blunder:0.00, mode:"positional", talk:new Array("Control the center, win the war.","My defense is unbreakable.","Hold the line!") },
+  { id:"phantom", name:"Phantom Z", elo:2480, bg:"#171226", skin:"#2c2541", eye:"#bb86fc", acc:"#161321", desc:"Relentless shadow tactician", depth:3, blunder:0.00, mode:"rusher", talk:new Array("You didn't see that coming.","Shadows surround your King.","Too slow...") },
+  { id:"fobby", name:"Fobby Bischer", elo:2785, bg:"#3a2e18", skin:"#f5cba7", eye:"#111", acc:"#3e2723", desc:"Hyper-sharp tactical & endgame legend", depth:3, blunder:0.00, mode:"fobby", talk:new Array("I already calculated 6 moves deep.","Precision is everything.","Endgame technique decides it.") },
+  { id:"aikaru", name:"Aikaru Pakamura", elo:2810, bg:"#1e2f4d", skin:"#f2c29b", eye:"#111", acc:"#18181b", desc:"Lightning-fast speed demon & premove king", depth:3, blunder:0.00, mode:"rusher", talk:new Array("Takes, takes, takes, check—easy!","I'm literally premoving this.","Chat, look at this tactic!","Too slow, I saw that in 0.1 seconds.") },
+  { id:"magnuson", name:"Magnuson Calrsen", elo:2882, bg:"#1b3326", skin:"#f7d3b5", eye:"#1e88e5", acc:"#5d4037", desc:"Undisputed endgame grinder & world boss", depth:3, blunder:0.00, mode:"fobby", talk:new Array("I will squeeze water from a stone.","Every tiny advantage counts.","No rush, I'll win in the endgame.","That pawn weakness is mine.") }
+);
+let pickedBot = BOTS[0];
+const VAL = { p: 100, n: 320, b: 330, r: 500, q: 900, k: 20000 };
+let board = new Array(), turn = 'w', sel = null, legalSel = new Array(), lastMove = null, cr = { wK: true, wQ: true, bK: true, bQ: true }, gameOver = false;
+let moveAccs = new Array(), greatCnt = 0, mistCnt = 0, blunCnt = 0;
+
+function drawFaceOnCanvas(canvas, b) {
+  const c = canvas.getContext('2d');
+  c.fillStyle = b.bg; c.fillRect(0, 0, 60, 60);
+  c.fillStyle = b.skin; c.beginPath(); c.arc(30, 33, 18, 0, Math.PI * 2); c.fill();
+  c.fillStyle = b.acc;
+  if (b.id === 'rex') { c.beginPath(); c.moveTo(20,14); c.lineTo(25,4); c.lineTo(30,14); c.lineTo(35,4); c.lineTo(40,14); c.fill(); }
+  else if (b.id === 'pirate' || b.id === 'general' || b.id === 'fobby' || b.id === 'magnuson') { c.beginPath(); c.arc(30, 26, 18, Math.PI, 0); c.fill(); }
+  else if (b.id === 'aikaru') { c.beginPath(); c.arc(30, 25, 18, Math.PI, 0); c.fill(); c.fillStyle = '#00bcd4'; c.fillRect(11, 23, 38, 4); }
+  else if (b.id === 'nova') { c.beginPath(); c.moveTo(12,26); c.lineTo(18,10); c.lineTo(30,20); c.lineTo(42,10); c.lineTo(48,26); c.fill(); }
+  else if (b.id === 'cyber') { c.fillRect(15, 22, 30, 10); }
+  else if (b.id === 'phantom' || b.id === 'monk') { c.fillRect(12, 36, 36, 18); }
+  c.fillStyle = b.eye;
+  c.beginPath(); c.arc(22, 28, 3.5, 0, Math.PI * 2); c.arc(38, 28, 3.5, 0, Math.PI * 2); c.fill();
+  if (b.id === 'pirate') { c.fillStyle = '#111'; c.beginPath(); c.arc(22, 28, 5.5, 0, Math.PI * 2); c.fill(); }
+  if (b.id === 'aikaru') { c.fillStyle = '#111'; c.beginPath(); c.arc(30, 42, 4, 0, Math.PI); c.fill(); }
+  c.strokeStyle = '#111'; c.lineWidth = 2.5; c.beginPath(); c.arc(30, 39, 7, 0.15 * Math.PI, 0.85 * Math.PI); c.stroke();
+}
+
+function buildMenu() {
+  const list = document.getElementById('bot-list');
+  list.innerHTML = '';
+  for (let b of BOTS) {
+    const div = document.createElement('div');
+    div.className = 'bot-card' + (b.id === pickedBot.id ? ' picked' : '');
+    const fcv = document.createElement('canvas'); fcv.className = 'face-cv'; fcv.width = 60; fcv.height = 60;
+    drawFaceOnCanvas(fcv, b);
+    const info = document.createElement('div'); info.className = 'bot-info';
+    info.innerHTML = '<div class="bot-name"><span>' + b.name + '</span><span class="elo-tag">' + b.elo + ' Elo</span></div><div class="bot-sub">' + b.desc + '</div>';
+    div.appendChild(fcv); div.appendChild(info);
+    div.onclick = () => { pickedBot = b; buildMenu(); };
+    list.appendChild(div);
+  }
+}
+function startMatch() {
+  document.getElementById('home-screen').classList.remove('active');
+  document.getElementById('game-screen').classList.add('active');
+  drawFaceOnCanvas(document.getElementById('game-face'), pickedBot);
+  document.getElementById('bot-title').innerText = pickedBot.name + ' (' + pickedBot.elo + ' Elo)';
+  document.getElementById('chat-bubble').innerText = '"' + pickedBot.talk[0] + '"';
+  resetGame();
+}
+function goHome() {
+  document.getElementById('modal').style.display = 'none';
+  document.getElementById('game-screen').classList.remove('active');
+  document.getElementById('home-screen').classList.add('active');
+}
+
+const getCell = (b, r, c) => b[r].charAt(c);
+const setCell = (b, r, c, ch) => { b[r] = b[r].substring(0, c) + ch + b[r].substring(c + 1); };
+const isW = p => p !== ' ' && p === p.toUpperCase();
+const isB = p => p !== ' ' && p === p.toLowerCase();
+const isSide = (p, s) => s === 'w' ? isW(p) : isB(p);
+function resetGame() {
+  board = new Array("rnbqkbnr","pppppppp","        ","        ","        ","        ","PPPPPPPP","RNBQKBNR");
+  cr = { wK: true, wQ: true, bK: true, bQ: true }; turn = 'w'; sel = null; legalSel = new Array(); lastMove = null; gameOver = false;
+  moveAccs = new Array(); greatCnt = 0; mistCnt = 0; blunCnt = 0;
+  document.getElementById('modal').style.display = 'none';
+  document.getElementById('status').innerText = 'Your turn (White)';
+  draw();
+}
+function rawMoves(b, side, rights, castleOk) {
+  let moves = new Array();
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+    let p = getCell(b, r, c); if (!isSide(p, side)) continue;
+    let t = p.toLowerCase();
+    const add = (nr, nc, ex) => {
+      if (nr < 0 || nr > 7 || nc < 0 || nc > 7) return false;
+      let tgt = getCell(b, nr, nc); if (isSide(tgt, side)) return false;
+      moves.push(Object.assign({ fr: r, fc: c, tr: nr, tc: nc, cap: tgt !== ' ' }, ex || {}));
+      return tgt === ' ';
+    };
+    if (t === 'p') {
+      let d = side === 'w' ? -1 : 1, sr = side === 'w' ? 6 : 1;
+      if (r + d >= 0 && r + d <= 7 && getCell(b, r + d, c) === ' ') { add(r + d, c); if (r === sr && getCell(b, r + 2 * d, c) === ' ') add(r + 2 * d, c); }
+      for (let dc of new Array(-1, 1)) if (r + d >= 0 && r + d <= 7 && c + dc >= 0 && c + dc <= 7 && getCell(b, r + d, c + dc) !== ' ') add(r + d, c + dc);
+    }
+    if (t === 'n') { let dr = new Array(-2,-2,-1,-1,1,1,2,2), dc = new Array(-1,1,-2,2,-2,2,-1,1); for (let i = 0; i < 8; i++) add(r + dr[i], c + dc[i]); }
+    if (t === 'r' || t === 'q') { let dr = new Array(1,-1,0,0), dc = new Array(0,0,1,-1); for (let d = 0; d < 4; d++) for (let i = 1; i < 8; i++) if (!add(r + dr[d]*i, c + dc[d]*i)) break; }
+    if (t === 'b' || t === 'q') { let dr = new Array(1,1,-1,-1), dc = new Array(1,-1,1,-1); for (let d = 0; d < 4; d++) for (let i = 1; i < 8; i++) if (!add(r + dr[d]*i, c + dc[d]*i)) break; }
+    if (t === 'k') {
+      let dr = new Array(-1,-1,-1,0,0,1,1,1), dc = new Array(-1,0,1,-1,1,-1,0,1);
+      for (let i = 0; i < 8; i++) add(r + dr[i], c + dc[i]);
+      if (castleOk && rights) {
+        let row = side === 'w' ? 7 : 0;
+        if (r === row && c === 4) {
+          let c5 = 5, c6 = 6, c7 = 7, c3 = 3, c2 = 2, c1 = 1, c0 = 0;
+          if ((side === 'w' ? rights.wK : rights.bK) && getCell(b, row, c5) === ' ' && getCell(b, row, c6) === ' ' && getCell(b, row, c7).toLowerCase() === 'r') moves.push({ fr: row, fc: 4, tr: row, tc: c6, castle: 'K' });
+          if ((side === 'w' ? rights.wQ : rights.bQ) && getCell(b, row, c3) === ' ' && getCell(b, row, c2) === ' ' && getCell(b, row, c1) === ' ' && getCell(b, row, c0).toLowerCase() === 'r') moves.push({ fr: row, fc: 4, tr: row, tc: c2, castle: 'Q' });
+        }
+      }
+    }
+  }
+  return moves;
+}
+function inCheck(b, side) {
+  let kr = -1, kc = -1, kC = side === 'w' ? 'K' : 'k';
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) if (getCell(b, r, c) === kC) { kr = r; kc = c; }
+  return rawMoves(b, side === 'w' ? 'b' : 'w', null, false).some(m => m.tr === kr && m.tc === kc);
+}
+function applyState(st, m) {
+  let b = st.b.slice(), rts = Object.assign({}, st.cr), p = getCell(b, m.fr, m.fc);
+  if (p === 'P' && m.tr === 0) p = 'Q'; if (p === 'p' && m.tr === 7) p = 'q';
+  setCell(b, m.tr, m.tc, p); setCell(b, m.fr, m.fc, ' ');
+  let c5 = 5, c7 = 7, c3 = 3, c0 = 0;
+  if (m.castle === 'K') { setCell(b, m.fr, c5, getCell(b, m.fr, c7)); setCell(b, m.fr, c7, ' '); }
+  if (m.castle === 'Q') { setCell(b, m.fr, c3, getCell(b, m.fr, c0)); setCell(b, m.fr, c0, ' '); }
+  if (p === 'K') { rts.wK = false; rts.wQ = false; } if (p === 'k') { rts.bK = false; rts.bQ = false; }
+  if ((m.fr === 7 && m.fc === c0) || (m.tr === 7 && m.tc === c0)) rts.wQ = false;
+  if ((m.fr === 7 && m.fc === c7) || (m.tr === 7 && m.tc === c7)) rts.wK = false;
+  if ((m.fr === 0 && m.fc === c0) || (m.tr === 0 && m.tc === c0)) rts.bQ = false;
+  if ((m.fr === 0 && m.fc === c7) || (m.tr === 0 && m.tc === c7)) rts.bK = false;
+  return { b: b, cr: rts };
+}
+function legalMoves(b, side, rts) {
+  return rawMoves(b, side, rts, true).filter(m => {
+    if (m.castle) { if (inCheck(b, side)) return false; if (inCheck(applyState({ b: b, cr: rts }, { fr: m.fr, fc: 4, tr: m.fr, tc: m.castle === 'K' ? 5 : 3 }).b, side)) return false; }
+    return !inCheck(applyState({ b: b, cr: rts }, m).b, side);
+  });
+}
+function evalBoard(b, mode) {
+  let score = 0;
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+    let p = getCell(b, r, c); if (p === ' ') continue;
+    let t = p.toLowerCase(), v = VAL[t], center = Math.round((7 - (Math.abs(3.5 - r) + Math.abs(3.5 - c))) * 5);
+    if (mode === 'fobby' || mode === 'positional') v += center;
+    if (mode === 'fobby' && (t === 'b' || t === 'n')) v += 15;
+    if (mode === 'kingwalk' && p === 'k') v += r * 80;
+    if (mode === 'rusher' && p === 'q') v += center * 1.5;
+    score += isW(p) ? -v : v;
+  }
+  return score;
+}
+function minimax(st, d, a, b, max, mode) {
+  let side = max ? 'b' : 'w', moves = legalMoves(st.b, side, st.cr);
+  if (moves.length === 0) return inCheck(st.b, side) ? (max ? -99999 - d : 99999 + d) : 0;
+  if (d === 0) return evalBoard(st.b, mode);
+  moves.sort((x, y) => (y.cap ? 1 : 0) - (x.cap ? 1 : 0));
+  if (max) {
+    let best = -999999;
+    for (let m of moves) { let nx = applyState(st, m), ev = minimax(nx, d - 1, a, b, false, mode); if ((mode === 'rusher' || mode === 'fobby') && !m.castle && inCheck(nx.b, 'w')) ev += 30; best = Math.max(best, ev); a = Math.max(a, ev); if (b <= a) break; }
+    return best;
+  } else {
+    let best = 999999;
+    for (let m of moves) { let ev = minimax(applyState(st, m), d - 1, a, b, true, mode); best = Math.min(best, ev); b = Math.min(b, ev); if (b <= a) break; }
+    return best;
+  }
+}
+function scorePlayerMove(stBefore, chosenMove) {
+  let all = legalMoves(stBefore.b, 'w', stBefore.cr), bestWhiteEval = -999999, chosenWhiteEval = -999999;
+  for (let m of all) {
+    let wScore = -minimax(applyState(stBefore, m), 1, -999999, 999999, true, 'positional');
+    if (wScore > bestWhiteEval) bestWhiteEval = wScore;
+    if (m.fr === chosenMove.fr && m.fc === chosenMove.fc && m.tr === chosenMove.tr && m.tc === chosenMove.tc) chosenWhiteEval = wScore;
+  }
+  let loss = Math.max(0, bestWhiteEval - chosenWhiteEval);
+  moveAccs.push(Math.max(10, Math.min(100, 100 - (loss / 4.5))));
+  if (loss <= 25) greatCnt++; else if (loss <= 150) mistCnt++; else blunCnt++;
+}
+function showEndModal(outcome, reason) {
+  const titleEl = document.getElementById('res-title');
+  titleEl.innerText = outcome;
+  titleEl.className = outcome === 'YOU WON!' ? 'win-txt' : (outcome === 'YOU LOST!' ? 'lose-txt' : 'draw-txt');
+  document.getElementById('res-sub').innerText = reason;
+  let avg = moveAccs.length ? (moveAccs.reduce((a, b) => a + b, 0) / moveAccs.length).toFixed(1) : '100.0';
+  document.getElementById('acc-val').innerText = avg + '%';
+  document.getElementById('st-best').innerText = greatCnt;
+  document.getElementById('st-mist').innerText = mistCnt;
+  document.getElementById('st-blun').innerText = blunCnt;
+  document.getElementById('modal').style.display = 'flex';
+}
+
+function makeWavUrl(f1, f2, dur, vol) {
+  const sr = 22050, len = Math.floor(sr * dur), bytes = new Uint8Array(44 + len * 2), v = new DataView(bytes.buffer);
+  const wStr = (o, s) => { for (let i = 0; i < s.length; i++) v.setUint8(o + i, s.charCodeAt(i)); };
+  wStr(0, 'RIFF'); v.setUint32(4, 36 + len * 2, true); wStr(8, 'WAVE'); wStr(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, sr, true); v.setUint32(28, sr * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  wStr(36, 'data'); v.setUint32(40, len * 2, true);
+  let phase = 0;
+  for (let i = 0; i < len; i++) {
+    let t = i / len, freq = f1 * Math.pow(f2 / f1, t), env = Math.pow(1 - t, 1.8) * vol;
+    phase += (2 * Math.PI * freq) / sr;
+    v.setInt16(44 + i * 2, Math.max(-1, Math.min(1, Math.sin(phase) * 0.7 + Math.sin(phase * 2) * 0.3)) * 32767 * env, true);
+  }
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return 'data:audio/wav;base64,' + btoa(bin);
+}
+const SFX = {
+  move: makeWavUrl(210, 65, 0.08, 0.8),
+  capture: makeWavUrl(360, 50, 0.11, 0.95),
+  castle: makeWavUrl(240, 75, 0.14, 0.85),
+  check: makeWavUrl(580, 440, 0.18, 0.85),
+  win: makeWavUrl(440, 660, 0.35, 0.85),
+  lose: makeWavUrl(330, 190, 0.35, 0.85)
+};
+function playSfx(type) {
+  if (!SFX[type]) return;
+  const a = new Audio(SFX[type]);
+  a.play().catch(() => {});
+}
+function botMove() {
+  if (gameOver) return;
+  let moves = legalMoves(board, 'b', cr); if (moves.length === 0) { checkEnd('b'); return; }
+  const cfg = pickedBot; let choice = null;
+  if (Math.random() < cfg.blunder || cfg.depth === 0) {
+    let caps = moves.filter(m => m.cap);
+    if (cfg.mode === 'pacifist') { let non = moves.filter(m => !m.cap), pool = non.length ? non : moves; choice = pool[Math.floor(Math.random() * pool.length)]; }
+    else if (caps.length && Math.random() > cfg.blunder) choice = caps[Math.floor(Math.random() * caps.length)];
+    else choice = moves[Math.floor(Math.random() * moves.length)];
+  } else {
+    let bestVal = -999999; moves.sort(() => Math.random() - 0.5);
+    for (let m of moves) { let val = minimax(applyState({ b: board, cr: cr }, m), cfg.depth - 1, -999999, 999999, false, cfg.mode); if (cfg.mode === 'pacifist' && m.cap) val -= 500; if (m.castle) val += 45; if (val > bestVal) { bestVal = val; choice = m; } }
+  }
+  let nx = applyState({ b: board, cr: cr }, choice); board = nx.b; cr = nx.cr; lastMove = choice; turn = 'w';
+  playSfx(inCheck(board, 'w') ? 'check' : (choice.castle ? 'castle' : (choice.cap ? 'capture' : 'move')));
+  document.getElementById('chat-bubble').innerText = '"' + cfg.talk[Math.floor(Math.random() * cfg.talk.length)] + '"';
+  draw(); checkEnd('w');
+}
+function checkEnd(side) {
+  let moves = legalMoves(board, side, cr), chk = inCheck(board, side), st = document.getElementById('status');
+  if (moves.length === 0) {
+    gameOver = true;
+    if (chk) { let won = side === 'b'; playSfx(won ? 'win' : 'lose'); st.innerText = won ? 'Checkmate! You won!' : 'Checkmate! You lost!'; setTimeout(() => showEndModal(won ? 'YOU WON!' : 'YOU LOST!', 'by Checkmate'), 400); }
+    else { st.innerText = 'Draw by Stalemate!'; setTimeout(() => showEndModal('DRAW!', 'by Stalemate'), 400); }
+  } else { let who = side === 'w' ? 'Your turn (White)' : 'Bot thinking...'; st.innerText = chk ? who + ' — CHECK!' : who; }
+}
+cv.addEventListener('click', e => {
+  if (turn !== 'w' || gameOver) return;
+  const rect = cv.getBoundingClientRect(), c = Math.floor(((e.clientX - rect.left) / rect.width) * 8), r = Math.floor(((e.clientY - rect.top) / rect.height) * 8);
+  if (r < 0 || r > 7 || c < 0 || c > 7) return;
+  let move = legalSel.find(m => m.tr === r && m.tc === c);
+  if (move) {
+    scorePlayerMove({ b: board.slice(), cr: Object.assign({}, cr) }, move);
+    let nx = applyState({ b: board, cr: cr }, move); board = nx.b; cr = nx.cr; lastMove = move; sel = null; legalSel = new Array(); turn = 'b';
+    playSfx(inCheck(board, 'b') ? 'check' : (move.castle ? 'castle' : (move.cap ? 'capture' : 'move')));
+    draw(); checkEnd('b');
+    if (!gameOver) setTimeout(botMove, 250);
+    return;
+  }
+  if (isW(getCell(board, r, c))) { sel = { r: r, c: c }; legalSel = legalMoves(board, 'w', cr).filter(m => m.fr === r && m.fc === c); } else { sel = null; legalSel = new Array(); }
+  draw();
+});
+const STAUNTON_PATHS = {
+  p: ["M22.5 9c-2.21 0-4 1.79-4 4 0 .89.29 1.71.78 2.38C17.33 16.5 16 18.59 16 21c0 2.03.94 3.84 2.41 5.03-3 1.06-7.41 5.55-7.41 13.47h23c0-7.92-4.41-12.41-7.41-13.47 1.47-1.19 2.41-3 2.41-5.03 0-2.41-1.33-4.5-3.28-5.62.49-.67.78-1.49.78-2.38 0-2.21-1.79-4-4-4z"],
+  r: ["M9 39h27v-3H9v3z", "M12 36v-4h21v4H12z", "M11 14V9h4v2h5V9h5v2h5V9h4v5", "M34 14l-3 3H14l-3-3", "M31 17v12.5H14V17", "M31 29.5l1.5 2.5h-20l1.5-2.5"],
+  n: ["M22 10c10.5 1 16.5 8 16 29H15c0-9 10-6.5 8-21", "M24 18c.38 2.91-5.55 7.37-8 9-3 2-2.82 4.34-5 4-1.042-.94 1.41-3.04 0-3-1 0 .19 1.23-1 2-1 0-4.003 1-4-4 0-2 6-12 6-12s1.89-1.9 2-3.5c-.73-.994-.5-2-.5-3 1-1 3 2.5 3 2.5h2s.78-1.992 2.5-3c1 0 1 3 1 3"],
+  b: ["M9 36c3.39-.97 10.11.43 13.5-2 3.39 2.43 10.11 1.03 13.5 2 0 0 1.65.54 3 2-.68.97-1.65.99-3 .5-3.39-.97-10.11.46-13.5-1-3.39 1.46-10.11.03-13.5 1-1.35.49-2.32.47-3-.5 1.35-1.46 3-2 3-2z", "M15 32c2.5 2.5 12.5 2.5 15 0 .5-1.5 0-2 0-2 0-2.5-2.5-4-2.5-4 5.5-1.5 6-11.5-5-15.5-11 4-10.5 14-5 15.5 0 0-2.5 1.5-2.5 4 0 0-.5.5 0 2z", "M25 8a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0z"],
+  q: ["M9 26c8.5-1.5 21-1.5 27 0l2-12-7 11V11l-5.5 13.5-3-15-3 15-5.5-14V25L7 14l2 12z", "M9 26c0 2 1.5 2 2.5 4 1 1.5 1 1 .5 3.5-1.5 1-1.5 2.5-1.5 2.5-1.5 1.5.5 2.5.5 2.5 6.5 1 16.5 1 23 0 0 0 1.5-1 0-2.5 0 0 .5-1.5-1-2.5-.5-2.5-.5-2 .5-3.5 1-2 2.5-2 2.5-4-8.5-1.5-18.5-1.5-27 0z", "M8 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0z", "M16 9a2 2 0 1 1-4 0 2 2 0 1 1 4 0z", "M24.5 8a2 2 0 1 1-4 0 2 2 0 1 1 4 0z", "M33 9a2 2 0 1 1-4 0 2 2 0 1 1 4 0z", "M41 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0z"],
+  k: ["M22.5 11.63V6M20 8h5", "M22.5 25s4.5-7.5 3-10.5c0 0-1-2.5-3-2.5s-3 2.5-3 2.5c-1.5 3 3 10.5 3 10.5", "M11.5 37c5.5 3.5 15.5 3.5 21 0v-7s9-4.5 6-10.5c-4-6.5-13.5-3.5-16 4V27v-3.5c-3.5-7.5-13-10.5-16-4-3 6 5 10 5 10V37z"]
+};
+const STAUNTON_DETAILS = { r: ["M12 35.5h21", "M13 31.5h19", "M14 29.5h17", "M14 16.5h17", "M11 14h23"], n: ["M15.5 15.5a1 1.5 0 1 1-2 0 1 1.5 0 1 1 2 0z"], b: ["M17.5 26h10", "M15 30h15", "M22.5 15.5v5", "M20 18h5"], q: ["M11.5 30c3.5-1 18.5-1 22 0", "M12 33.5c6-1 15-1 21 0"], k: ["M11.5 30c5.5-3 15.5-3 21 0", "M11.5 33.5c5.5-3 15.5-3 21 0", "M11.5 37c5.5-3 15.5-3 21 0"] };
+function drawCoolPiece(p, cx, cy) {
+  const w = isW(p), t = p.toLowerCase();
+  ctx.save(); ctx.translate(cx - 26, cy - 26); ctx.scale(1.16, 1.16);
+  ctx.shadowColor = 'rgba(0,0,0,0.45)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 2.5;
+  let grad = ctx.createLinearGradient(8, 6, 38, 40);
+  if (w) { grad.addColorStop(0, '#ffffff'); grad.addColorStop(0.65, '#f4f1ea'); grad.addColorStop(1, '#d8d2c5'); }
+  else { grad.addColorStop(0, '#45454d'); grad.addColorStop(0.5, '#25252b'); grad.addColorStop(1, '#121215'); }
+  ctx.fillStyle = grad; ctx.strokeStyle = w ? '#141414' : '#080808'; ctx.lineWidth = 1.8; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (let d of STAUNTON_PATHS[t]) { let path = new Path2D(d); ctx.fill(path); ctx.stroke(path); }
+  ctx.shadowColor = 'transparent'; ctx.strokeStyle = w ? '#141414' : '#e6e6eb'; ctx.lineWidth = 1.4;
+  if (STAUNTON_DETAILS[t]) for (let d of STAUNTON_DETAILS[t]) ctx.stroke(new Path2D(d));
+  ctx.restore();
+}
+function draw() {
+  const S = 60, wChk = inCheck(board, 'w'), bChk = inCheck(board, 'b');
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 8; c++) {
+    let p = getCell(board, r, c);
+    ctx.fillStyle = (r + c) % 2 === 0 ? '#ebecd0' : '#739552'; ctx.fillRect(c * S, r * S, S, S);
+    if (lastMove && ((lastMove.fr === r && lastMove.fc === c) || (lastMove.tr === r && lastMove.tc === c))) { ctx.fillStyle = 'rgba(245, 246, 130, 0.55)'; ctx.fillRect(c * S, r * S, S, S); }
+    if (sel && sel.r === r && sel.c === c) { ctx.fillStyle = '#f5f682'; ctx.fillRect(c * S, r * S, S, S); }
+    if ((wChk && p === 'K') || (bChk && p === 'k')) { ctx.fillStyle = 'rgba(255, 59, 48, 0.78)'; ctx.fillRect(c * S, r * S, S, S); }
+    let hint = legalSel.find(m => m.tr === r && m.tc === c);
+    if (hint) { ctx.beginPath(); if (p === ' ') { ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.arc(c*S+30, r*S+30, 9, 0, Math.PI*2); ctx.fill(); } else { ctx.strokeStyle = 'rgba(0,0,0,0.28)'; ctx.lineWidth = 4; ctx.arc(c*S+30, r*S+30, 24, 0, Math.PI*2); ctx.stroke(); } }
+    if (p !== ' ') drawCoolPiece(p, c * S + 30, r * S + 30);
+  }
+}
+buildMenu();
+</script>
+</body>
+</html>
+
